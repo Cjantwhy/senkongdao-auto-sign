@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+config.json
+state.json
+snapshots/
+logs/
+vendor/
+.DS_Store

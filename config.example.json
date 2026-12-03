@@ -1,0 +1,12 @@
+{
+  "device_udid": "YOUR_IPHONE_UDID",
+  "device_name": "Your iPhone",
+  "team_id": "YOUR_APPLE_DEVELOPMENT_TEAM_ID",
+  "wda_bundle_prefix": "com.yourname.senkongdao",
+  "wda_port": 8100,
+  "wda_project_dir": "vendor/WebDriverAgent",
+  "wda_derived_data_dir": "vendor/wda-derived-data",
+  "sign_max_age_days": 6,
+  "countdown_seconds": 30,
+  "skland_bundle_id": ""
+}

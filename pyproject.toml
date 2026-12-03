@@ -1,0 +1,10 @@
+[project]
+name = "senkongdao-auto-sign"
+version = "0.1.0"
+description = "USB-triggered iPhone auto check-in tool for Skland on macOS"
+requires-python = ">=3.13,<3.15"
+dependencies = [
+    "requests>=2.32.0",
+    "pillow>=11.0.0",
+    "lxml>=5.3.0",
+]
