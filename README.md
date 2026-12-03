@@ -110,3 +110,8 @@ uv run python scripts/install_launchagent.py uninstall
    - 通常是 Mac 与 iPhone 的配对 / 自动化授权状态异常。请在 Xcode「Window → Devices and Simulators」中删除该 iPhone 后重新插拔配对，并在手机弹出授权提示时输入锁屏密码确认；若已弹窗提醒，按提示处理即可。
 4. **沙盒或无 GUI 环境注意**：
    - 在受限沙盒终端中调用 `xcrun devicectl` 或 `osascript display notification` 会超时或报错；请在普通本机终端或通过 LaunchAgent 运行。
+5. **非 iPhone 12 Pro Max 尺寸的手机**：
+   - 本工具在 iPhone 12 Pro Max（逻辑分辨率 428×926 pt）上开发测试。按钮大多通过 UI 元素树里的文字定位（如开屏广告的「跳过」、「版区」「每日签到」），与屏幕尺寸无关；但以下几处使用了按该尺寸写死的坐标，其他机型可能需要按比例调整：
+     - `flows/skland.py` 中签到页向上滑动的坐标 `swipe(214, 760, 214, 420)`（屏幕较矮的机型上 y=760 可能超出屏幕）；
+     - 判断奖励卡片是否在可视区域的底部阈值 `860`；
+     - 「签到成功」弹窗关闭按钮的筛选范围 `y ≥ 650`、`x 150–280`（匹配不到时会回退到「确认 / 关闭」等文字按钮）。
