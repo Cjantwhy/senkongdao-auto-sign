@@ -406,9 +406,18 @@ def parse_checkin_page(xml_text: str) -> CheckinPageInfo:
                 or ""
             )
             reward_text_visible = rnode.attrib.get("visible") == "true"
+            # The reward StaticText's own `visible` flag is unreliable in the WebView
+            # (a just-claimed card can still report visible="true" while rendered greyed
+            # out). Its parent label bar is hidden for claimed cards, so prefer that.
+            bar = rnode.getparent()
+            if bar is not None and bar is not prev and bar.tag == "XCUIElementTypeOther":
+                reward_text_visible = reward_text_visible and bar.attrib.get("visible") == "true"
 
         claimed = has_overlay_image and not reward_text_visible
         highlighted = has_overlay_image and reward_text_visible
+        # The server-side cumulative count is authoritative: any day <= it is claimed.
+        if cumulative_days is not None and day_num <= cumulative_days:
+            claimed, highlighted = True, False
 
         cards.append(
             CheckinDayCard(
