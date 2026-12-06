@@ -32,6 +32,23 @@
 3. **WDA 工程**：
    - `vendor/WebDriverAgent` 已配置，首次由 `wda_manager.py` 自动改写 `com.facebook.*` Bundle ID 前缀并执行 `xcodebuild build-for-testing`。
 
+### 旧版 iOS（15 / 16）设备：越狱 + legacy 后端
+
+iOS 17 以下的设备（如 iPhone 8 / 8 Plus / X 最高只能到 iOS 16）无法用上面的流程：Xcode 26+ 的 `devicectl` / `xcodebuild` 已经识别不到这些设备，Xcode 自带的 XCTest Runner 也依赖 iOS 17 才有的符号。对这类设备，工具会自动切换到 **legacy 后端**（`wda_backend: "auto"` 时按设备 iOS 版本判断，也可在配置里强制 `"legacy"`）：
+
+- 设备检测：`idevice_id` / `ideviceinfo`（usbmuxd），不依赖 `devicectl`；
+- WDA：`xcodebuild build-for-testing` 不签名编译 → 用 `legacy/XCTRunnerStub.m` 替换 Runner 宿主（交给 iOS 16 DDI 中的 `_XCTestMain`）→ `ldid` 伪签名 → `pymobiledevice3` 安装；
+- 启动：`pymobiledevice3` 自动下载并挂载 iOS 16 的 DeveloperDiskImage，再通过 `developer dvt xcuitest` 拉起 WDA；
+- 伪签名不会过期，**没有 7 天重签和 3 个 App 名额的限制**；只有手机上找不到 WDA 时才会重新编译安装。
+
+前提条件：
+
+1. 设备已越狱（如 palera1n rootless），并在 Sileo 中添加源 `https://lukezgd.github.io/repo` 安装 **AppSync Unified**（否则安装时报 `0xe800801c No code signature found`）；
+2. Mac 上 `brew install ldid libimobiledevice`，手机已「信任此电脑」；
+3. 手机上开启「开发者模式」。
+
+注意：palera1n 在 A11 设备 + iOS 16 上要求不设锁屏密码；palera1n 是半不完美越狱，设备重启后会回到未越狱状态，伪签名的 WDA 将无法安装或启动，需要先在 Mac 上重新越狱。
+
 ---
 
 ## 配置文件（`config.json`）
@@ -49,9 +66,12 @@
   "wda_derived_data_dir": "vendor/wda-derived-data",
   "sign_max_age_days": 6,
   "countdown_seconds": 30,
-  "skland_bundle_id": "com.hypergryph.skland"
+  "skland_bundle_id": "com.hypergryph.skland",
+  "wda_backend": "auto"
 }
 ```
+
+`wda_backend`：`auto`（默认，iOS 17+ 走 Xcode，以下走 legacy）、`xcode` 或 `legacy`。
 
 ---
 
@@ -111,7 +131,4 @@ uv run python scripts/install_launchagent.py uninstall
 4. **沙盒或无 GUI 环境注意**：
    - 在受限沙盒终端中调用 `xcrun devicectl` 或 `osascript display notification` 会超时或报错；请在普通本机终端或通过 LaunchAgent 运行。
 5. **非 iPhone 12 Pro Max 尺寸的手机**：
-   - 本工具在 iPhone 12 Pro Max（逻辑分辨率 428×926 pt）上开发测试。按钮大多通过 UI 元素树里的文字定位（如开屏广告的「跳过」、「版区」「每日签到」），与屏幕尺寸无关；但以下几处使用了按该尺寸写死的坐标，其他机型可能需要按比例调整：
-     - `flows/skland.py` 中签到页向上滑动的坐标 `swipe(214, 760, 214, 420)`（屏幕较矮的机型上 y=760 可能超出屏幕）；
-     - 判断奖励卡片是否在可视区域的底部阈值 `860`；
-     - 「签到成功」弹窗关闭按钮的筛选范围 `y ≥ 650`、`x 150–280`（匹配不到时会回退到「确认 / 关闭」等文字按钮）。
+   - 本工具在 iPhone 12 Pro Max（逻辑分辨率 428×926 pt）上开发，并在 iPhone 8 Plus（414×736 pt，iOS 16.7）上验证过。按钮大多通过 UI 元素树里的文字定位，与屏幕尺寸无关；签到页滑动坐标、卡片可视区域底部阈值、「签到成功」弹窗关闭按钮的筛选范围以 428×926 为基准，运行时按实际窗口尺寸等比缩放（`SklandFlow._scaled`）。

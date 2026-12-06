@@ -8,5 +8,6 @@
   "wda_derived_data_dir": "vendor/wda-derived-data",
   "sign_max_age_days": 6,
   "countdown_seconds": 30,
-  "skland_bundle_id": ""
+  "skland_bundle_id": "",
+  "wda_backend": "auto"
 }

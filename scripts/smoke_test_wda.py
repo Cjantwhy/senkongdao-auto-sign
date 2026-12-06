@@ -32,8 +32,7 @@ def main() -> int:
         return 1
     print("OK: iPhone is connected.")
 
-    lock_info = manager.get_devicectl_lock_state()
-    print(f"[2/5] devicectl lockState: {lock_info}")
+    print(f"[2/5] Locked (pre-WDA, best effort): {manager.is_locked_before_wda()}")
 
     print("[3/5] Ensuring WDA is built/signed and starting WDA + iproxy...")
     try:

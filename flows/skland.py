@@ -336,6 +336,29 @@ def _extract_account_name(static_texts: list[UIElement]) -> str:
     return closest.value or closest.name or closest.label
 
 
+def _find_split_cumulative_days(static_nodes: list[etree._Element]) -> int | None:
+    """Match "本月已累计签到N天" when WebKit splits it into sibling text nodes.
+
+    Older iOS WebKit (e.g. iOS 16) exposes it as "本月已累计签到" / "6" / "天" rather
+    than one StaticText, so join each candidate with its following static siblings.
+    """
+    for node in static_nodes:
+        text = node.attrib.get("value") or node.attrib.get("name") or node.attrib.get("label") or ""
+        if "累计签到" not in text:
+            continue
+        parts = [text]
+        for sibling in node.itersiblings():
+            if sibling.tag != "XCUIElementTypeStaticText" or len(parts) >= 4:
+                break
+            parts.append(
+                sibling.attrib.get("value") or sibling.attrib.get("name") or sibling.attrib.get("label") or ""
+            )
+            match = _CUMULATIVE_RE.search("".join(parts))
+            if match:
+                return int(match.group(1))
+    return None
+
+
 def parse_checkin_page(xml_text: str) -> CheckinPageInfo:
     """Extract structured check-in metadata and day cards from check-in page XML."""
     root = _parse_xml_root(xml_text)
@@ -363,6 +386,9 @@ def parse_checkin_page(xml_text: str) -> CheckinPageInfo:
         if explicit_checked_in_text is None and "累计签到" not in text:
             if any(kw in text for kw in _EXPLICIT_CHECKED_KEYWORDS):
                 explicit_checked_in_text = text
+
+    if cumulative_days is None:
+        cumulative_days = _find_split_cumulative_days(visible_static_nodes)
 
     account_name = _extract_account_name(visible_statics)
 
@@ -501,9 +527,26 @@ class SklandFlow:
     SKLAND_BUNDLE_ID = "com.hypergryph.skland"
     WEBVIEW_BACK_POINT = (29.5, 71.5)
 
+    # Hard-coded geometry below was tuned on an iPhone 12 Pro Max (428x926 pt) and is
+    # scaled to the actual window size (e.g. 414x736 on an iPhone 8 Plus).
+    REFERENCE_SIZE = (428.0, 926.0)
+
     def __init__(self, wda: WDAManager, snapshot_dir: Path | None = None) -> None:
         self.wda = wda
         self.snapshot_dir = snapshot_dir or (wda.config.snapshots_dir / "phase2")
+        self._window_size: tuple[float, float] | None = None
+
+    def _scaled(self, x: float, y: float) -> tuple[float, float]:
+        """Map a point in REFERENCE_SIZE coordinates onto the current device's window."""
+        if self._window_size is None:
+            try:
+                w, h = self.wda.get_window_size()
+                self._window_size = (float(w), float(h))
+            except (WDAError, KeyError, TypeError, ValueError):
+                self._window_size = self.REFERENCE_SIZE
+        ref_w, ref_h = self.REFERENCE_SIZE
+        w, h = self._window_size
+        return x * w / ref_w, y * h / ref_h
 
     def _capture_error_snapshot(self, stem: str) -> None:
         try:
@@ -728,10 +771,11 @@ class SklandFlow:
             return xml, page_info
 
         next_day = page_info.cumulative_days + 1
+        _, visible_bottom = self._scaled(0.0, 860.0)
 
         def _is_target_visible(info: CheckinPageInfo) -> bool:
             for card in info.cards:
-                if card.day == next_day and card.card_rect.y + card.card_rect.height <= 860.0:
+                if card.day == next_day and card.card_rect.y + card.card_rect.height <= visible_bottom:
                     return True
             return False
 
@@ -749,7 +793,9 @@ class SklandFlow:
         for _ in range(3):
             if page_info.highlighted_days or _is_target_visible(page_info):
                 break
-            self.wda.swipe(214.0, 760.0, 214.0, 420.0, duration=0.35)
+            sx, sy = self._scaled(214.0, 760.0)
+            ex, ey = self._scaled(214.0, 420.0)
+            self.wda.swipe(sx, sy, ex, ey, duration=0.35)
             time.sleep(0.8)
             xml = self.wda.get_source()
             page_info = parse_checkin_page(xml)
@@ -759,6 +805,8 @@ class SklandFlow:
     def _dismiss_reward_modal_if_present(self, xml: str) -> bool:
         """Dismiss any post-tap reward popup/confirmation modal on the check-in page."""
         if find_visible_text_element(xml, "签到成功", exact=True) is not None:
+            min_x, min_y = self._scaled(150.0, 650.0)
+            max_x, _ = self._scaled(280.0, 0.0)
             close_imgs = [
                 el
                 for el in parse_xml_elements(xml)
@@ -767,8 +815,8 @@ class SklandFlow:
                 and el.tag == "XCUIElementTypeImage"
                 and el.rect.width <= 60.0
                 and el.rect.height <= 60.0
-                and el.rect.y >= 650.0
-                and 150.0 <= el.rect.center[0] <= 280.0
+                and el.rect.y >= min_y
+                and min_x <= el.rect.center[0] <= max_x
             ]
             if close_imgs:
                 target = max(close_imgs, key=lambda el: el.rect.y)
