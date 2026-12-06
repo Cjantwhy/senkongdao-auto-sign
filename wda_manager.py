@@ -775,6 +775,40 @@ class WDAManager:
         resp.raise_for_status()
         return bool(resp.json().get("value", False))
 
+    def has_passcode(self) -> bool | None:
+        """Whether the device has a passcode set (lockdown PasswordProtected); None if unknown."""
+        try:
+            result = subprocess.run(
+                [self._resolve_tool("ideviceinfo", "libimobiledevice"), "-u", self.config.device_udid,
+                 "-k", "PasswordProtected"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+                stdin=subprocess.DEVNULL,
+            )
+        except (WDAError, subprocess.TimeoutExpired):
+            return None
+        value = result.stdout.strip().lower()
+        if result.returncode != 0 or value not in {"true", "false"}:
+            return None
+        return value == "true"
+
+    def try_unlock_without_passcode(self, timeout: float = 30.0) -> bool:
+        """Wake and unlock a device that has no passcode via WDA (Home presses).
+
+        Returns True if the device ends up unlocked. Never attempted when a passcode
+        is set (or unknown): that needs the user, and pressing Home would only
+        bring up the passcode prompt.
+        """
+        if self.has_passcode() is not False:
+            return False
+        try:
+            self._wda_request("POST", "/wda/unlock", timeout=timeout)
+            return not self.is_locked()
+        except (WDAError, requests.RequestException):
+            return False
+
     def capture_screenshot(self, output_path: Path, timeout: float = 10.0) -> Path:
         """Capture current iPhone screen via WDA GET /screenshot and save as PNG."""
         resp = requests.get(f"{self.base_url}/screenshot", timeout=timeout)

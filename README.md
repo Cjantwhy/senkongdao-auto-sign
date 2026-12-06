@@ -47,7 +47,9 @@ iOS 17 以下的设备（如 iPhone 8 / 8 Plus / X 最高只能到 iOS 16）无�
 2. Mac 上 `brew install ldid libimobiledevice`，手机已「信任此电脑」；
 3. 手机上开启「开发者模式」。
 
-注意：palera1n 在 A11 设备 + iOS 16 上要求不设锁屏密码；palera1n 是半不完美越狱，设备重启后会回到未越狱状态，伪签名的 WDA 将无法安装或启动，需要先在 Mac 上重新越狱。
+注意：palera1n 在 A11 设备 + iOS 16 上要求不设锁屏密码；锁屏：手机未设密码时（palera1n 在 A11 + iOS 16 上本来就要求无密码），锁屏/熄屏状态下 WDA 照常启动，并自动按两次 Home 解锁后继续签到；设了密码的设备仍会发通知等待手动解锁。该行为依赖 `patches/wda-seed-initial-lock-state.patch`（修复 WDA 在锁屏时启动会误报「未锁屏」），`vendor/WebDriverAgent` 需打上此补丁：`git -C vendor/WebDriverAgent apply ../../patches/wda-seed-initial-lock-state.patch`。
+
+palera1n 是半不完美越狱，设备重启后会回到未越狱状态，伪签名的 WDA 将无法安装或启动，需要先在 Mac 上重新越狱。
 
 ---
 

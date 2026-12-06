@@ -209,11 +209,18 @@ def _wait_until_unlocked(
     """Wait until the iPhone is unlocked, sending one macOS notification if locked."""
     deadline = time.monotonic() + max(0.0, timeout_seconds)
     notified = False
+    auto_unlock_tried = False
 
     while True:
         locked = wda.is_locked() if use_wda else wda.is_locked_before_wda()
         if not locked:
             return True
+
+        if use_wda and not auto_unlock_tried:
+            auto_unlock_tried = True
+            if wda.try_unlock_without_passcode():
+                LOGGER.info("iPhone 处于锁屏状态且未设置密码，已通过 WDA 自动解锁。")
+                return True
 
         if not notified:
             LOGGER.info("检测到 iPhone 处于锁屏状态，已通知用户解锁...")
