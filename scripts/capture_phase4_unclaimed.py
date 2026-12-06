@@ -28,8 +28,7 @@ def main() -> int:
         print(f"ERROR: Target iPhone ({cfg.device_udid}) is not connected via USB.")
         return 1
 
-    lock_info = manager.get_devicectl_lock_state()
-    print(f"devicectl lockState: {lock_info}")
+    print(f"Locked (pre-WDA, best effort): {manager.is_locked_before_wda()}")
 
     try:
         with manager as wda:

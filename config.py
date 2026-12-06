@@ -23,6 +23,9 @@ class AppConfig:
     sign_max_age_days: int
     countdown_seconds: int
     skland_bundle_id: str
+    # "auto": pick by the device's iOS version; "xcode": xcodebuild + devicectl (iOS 17+);
+    # "legacy": fake-signed WDA launched via pymobiledevice3 (jailbroken iOS 15/16 with AppSync).
+    wda_backend: str = "auto"
     project_root: Path = PROJECT_ROOT
 
     @property
@@ -33,12 +36,24 @@ class AppConfig:
     def snapshots_dir(self) -> Path:
         return self.project_root / "snapshots"
 
+    @property
+    def legacy_wda_dir(self) -> Path:
+        """Build/staging directory for the legacy (iOS < 17) fake-signed WDA."""
+        return self.wda_derived_data_dir.with_name(self.wda_derived_data_dir.name + "-legacy")
+
 
 def _resolve_path(raw: str, base_dir: Path) -> Path:
     path = Path(raw).expanduser()
     if path.is_absolute():
         return path
     return (base_dir / path).resolve()
+
+
+def _parse_backend(raw: object) -> str:
+    backend = str(raw).strip().lower()
+    if backend not in {"auto", "xcode", "legacy"}:
+        raise ValueError(f"wda_backend 必须是 auto / xcode / legacy 之一，当前为 {raw!r}")
+    return backend
 
 
 def load_config(path: str | Path | None = None) -> AppConfig:
@@ -63,5 +78,6 @@ def load_config(path: str | Path | None = None) -> AppConfig:
         sign_max_age_days=int(data.get("sign_max_age_days", 6)),
         countdown_seconds=int(data.get("countdown_seconds", 30)),
         skland_bundle_id=str(data.get("skland_bundle_id", "")),
+        wda_backend=_parse_backend(data.get("wda_backend", "auto")),
         project_root=PROJECT_ROOT,
     )

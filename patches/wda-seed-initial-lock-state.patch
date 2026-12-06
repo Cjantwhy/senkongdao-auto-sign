@@ -1,0 +1,17 @@
+diff --git a/WebDriverAgentLib/Categories/XCUIDevice+FBHelpers.m b/WebDriverAgentLib/Categories/XCUIDevice+FBHelpers.m
+index 65b9785..0b80367 100644
+--- a/WebDriverAgentLib/Categories/XCUIDevice+FBHelpers.m
++++ b/WebDriverAgentLib/Categories/XCUIDevice+FBHelpers.m
+@@ -132,6 +132,12 @@ + (void)fb_registerAppforDetectLockState
+     fb_isLocked = state != 0;
+   });
+ #pragma clang diagnostic pop
++  // The handler only fires on changes: seed the current state, or WDA started on a
++  // locked device would report "unlocked" (and skip fb_unlockScreen) until the next change.
++  uint64_t initialState = 0;
++  if (notify_get_state(notify_token, &initialState) == NOTIFY_STATUS_OK) {
++    fb_isLocked = initialState != 0;
++  }
+ }
+ 
+ - (BOOL)fb_goToHomescreenWithError:(NSError **)error

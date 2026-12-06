@@ -200,10 +200,6 @@ class StateStore:
         return updated
 
 
-def _is_devicectl_locked(lock_info: dict[str, Any]) -> bool:
-    return bool(lock_info.get("passcodeRequired") or lock_info.get("deviceLocked"))
-
-
 def _wait_until_unlocked(
     wda: WDAManager,
     timeout_seconds: float = 90.0,
@@ -213,11 +209,18 @@ def _wait_until_unlocked(
     """Wait until the iPhone is unlocked, sending one macOS notification if locked."""
     deadline = time.monotonic() + max(0.0, timeout_seconds)
     notified = False
+    auto_unlock_tried = False
 
     while True:
-        locked = wda.is_locked() if use_wda else _is_devicectl_locked(wda.get_devicectl_lock_state())
+        locked = wda.is_locked() if use_wda else wda.is_locked_before_wda()
         if not locked:
             return True
+
+        if use_wda and not auto_unlock_tried:
+            auto_unlock_tried = True
+            if wda.try_unlock_without_passcode():
+                LOGGER.info("iPhone 处于锁屏状态且未设置密码，已通过 WDA 自动解锁。")
+                return True
 
         if not notified:
             LOGGER.info("检测到 iPhone 处于锁屏状态，已通知用户解锁...")
@@ -309,11 +312,15 @@ def run_checkin_cycle(
             raise WDADeviceLockedError("等待 iPhone 解锁超时，请解锁手机后重试。")
 
         if wda.needs_resign():
-            LOGGER.info("检测到 WDA 签名缺失或接近/超过 %s 天有效期，准备重新签名编译...", cfg.sign_max_age_days)
-            notify(
-                "森空岛自动签到",
-                "WDA 签名即将到期或缺失，正在自动重新编译签名，请保持手机连接...",
-            )
+            if wda.uses_legacy_backend:
+                LOGGER.info("手机上尚未安装可用的 legacy WDA，准备编译并伪签名安装...")
+                notify("森空岛自动签到", "正在为旧版 iOS 编译并安装 WDA，请保持手机连接...")
+            else:
+                LOGGER.info("检测到 WDA 签名缺失或接近/超过 %s 天有效期，准备重新签名编译...", cfg.sign_max_age_days)
+                notify(
+                    "森空岛自动签到",
+                    "WDA 签名即将到期或缺失，正在自动重新编译签名，请保持手机连接...",
+                )
 
         with wda:
             if not _wait_until_unlocked(
@@ -440,9 +447,15 @@ def run_daemon(
 def _print_status(cfg: AppConfig, store: StateStore) -> int:
     state = store.load()
     eligible, reason = store.should_trigger()
-    resign_needed = WDAManager(cfg).needs_resign()
+    wda = WDAManager(cfg)
+    backend = "legacy" if wda.uses_legacy_backend else "xcode"
+    try:
+        resign_needed: object = wda.needs_resign()
+    except WDAError as exc:
+        resign_needed = f"unknown ({exc})"
     print(f"State file: {store.path}")
     print(f"Eligible now: {eligible} ({reason})")
+    print(f"WDA backend: {backend} (config: {cfg.wda_backend}, iOS: {wda.get_ios_version() or 'unknown'})")
     print(f"WDA needs resign: {resign_needed}")
     print("Saved state:")
     print(json.dumps(asdict(state), ensure_ascii=False, indent=2))

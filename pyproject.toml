@@ -7,4 +7,5 @@ dependencies = [
     "requests>=2.32.0",
     "pillow>=11.0.0",
     "lxml>=5.3.0",
+    "pymobiledevice3>=11.69.1",
 ]
